@@ -1,0 +1,509 @@
+local Players = game:GetService("Players")
+local UIS = game:GetService("UserInputService")
+local RunService = game:GetService("RunService")
+local TweenService = game:GetService("TweenService")
+
+local localPlayer = Players.LocalPlayer
+local selectedParts = {}
+local swayConnection
+
+-- Tween helpers
+local function tween(obj, props, duration)
+    TweenService:Create(obj, TweenInfo.new(duration or 0.2, Enum.EasingStyle.Quad, Enum.EasingDirection.Out), props):Play()
+end
+
+local function clearParts()
+    if swayConnection then
+        swayConnection:Disconnect()
+        swayConnection = nil
+    end
+
+    for _, part in ipairs(selectedParts) do
+        if part and part.Parent then
+            part:Destroy()
+        end
+    end
+    selectedParts = {}
+end
+
+local function getSkinColor(char)
+    local body = char:FindFirstChild("BodyColors")
+    if body then
+        return body.TorsoColor3
+    end
+
+    local torso = char:FindFirstChild("UpperTorso") or char:FindFirstChild("Torso")
+    if torso then
+        return torso.Color
+    end
+
+    return Color3.fromRGB(255, 220, 190)
+end
+
+local function createPart(size, color, parent)
+    local part = Instance.new("Part")
+    part.Shape = Enum.PartType.Ball
+    part.Size = size
+    part.Color = color
+    part.Material = Enum.Material.SmoothPlastic
+    part.CanCollide = false
+    part.Anchored = true
+    part.Parent = parent
+    table.insert(selectedParts, part)
+    return part
+end
+
+local function addPartsToPlayer(targetPlayer)
+    clearParts()
+
+    local char = targetPlayer.Character
+    if not char then return end
+
+    local torso = char:FindFirstChild("UpperTorso") or char:FindFirstChild("Torso")
+    local hum = char:FindFirstChildOfClass("Humanoid")
+
+    if not torso then return end
+
+    local skinColor = getSkinColor(char)
+    local pink = Color3.fromRGB(255, 170, 190)
+
+    -- frente
+    local frontLeft = createPart(Vector3.new(1.6, 1.6, 1.6), skinColor, workspace)
+    local frontRight = createPart(Vector3.new(1.6, 1.6, 1.6), skinColor, workspace)
+
+    -- bolinhas rosas
+    local pinkLeft = createPart(Vector3.new(0.35, 0.35, 0.35), pink, workspace)
+    local pinkRight = createPart(Vector3.new(0.35, 0.35, 0.35), pink, workspace)
+
+    -- atrás
+    local backLeft = createPart(Vector3.new(1.4, 1.4, 1.4), skinColor, workspace)
+    local backRight = createPart(Vector3.new(1.4, 1.4, 1.4), skinColor, workspace)
+
+    local t = 0
+
+    swayConnection = RunService.RenderStepped:Connect(function(dt)
+        if not char.Parent then return end
+
+        t += dt
+
+        local moving = hum and hum.MoveDirection.Magnitude > 0.1
+
+        local speed = moving and 10 or 4
+        local amount = moving and 0.18 or 0.05
+        local bounce = moving and 0.08 or 0.02
+
+        local sway = math.sin(t * speed) * amount
+        local up = math.abs(math.cos(t * speed * 0.7)) * bounce
+
+        -- frente
+        frontLeft.CFrame =
+            torso.CFrame
+            * CFrame.new(-0.6 + sway, 0.2 - up, -0.9)
+            * CFrame.Angles(0, 0, math.rad(sway * 40))
+
+        frontRight.CFrame =
+            torso.CFrame
+            * CFrame.new(0.6 - sway, 0.2 - up, -0.9)
+            * CFrame.Angles(0, 0, math.rad(-sway * 40))
+
+        pinkLeft.CFrame = frontLeft.CFrame * CFrame.new(0, 0, -0.75)
+        pinkRight.CFrame = frontRight.CFrame * CFrame.new(0, 0, -0.75)
+
+        -- atrás
+        backLeft.CFrame =
+            torso.CFrame
+            * CFrame.new(-0.45, -0.85 + sway * 0.2, 0.7)
+
+        backRight.CFrame =
+            torso.CFrame
+            * CFrame.new(0.45, -0.85 - sway * 0.2, 0.7)
+    end)
+end
+
+-- ============================================
+-- GUI COM BARRA DE PESQUISA
+-- ============================================
+local gui = Instance.new("ScreenGui")
+gui.Name = "PlayerSelectGUI"
+gui.ResetOnSpawn = false
+gui.Parent = localPlayer:WaitForChild("PlayerGui")
+
+-- Sombra do frame
+local shadow = Instance.new("ImageLabel")
+shadow.Name = "Shadow"
+shadow.Size = UDim2.new(1, 30, 1, 30)
+shadow.Position = UDim2.new(0, -15, 0, -15)
+shadow.BackgroundTransparency = 1
+shadow.Image = "rbxassetid://131604521"
+shadow.ImageColor3 = Color3.fromRGB(0, 0, 0)
+shadow.ImageTransparency = 0.6
+shadow.ScaleType = Enum.ScaleType.Slice
+shadow.SliceCenter = Rect.new(10, 10, 118, 118)
+
+-- Frame principal
+local frame = Instance.new("Frame")
+frame.Name = "MainFrame"
+frame.Size = UDim2.new(0, 260, 0, 380)
+frame.Position = UDim2.new(0.5, -130, 0.5, -190)
+frame.BackgroundColor3 = Color3.fromRGB(25, 25, 30)
+frame.BorderSizePixel = 0
+frame.Parent = gui
+shadow.Parent = frame
+
+-- Cantos arredondados
+local corner = Instance.new("UICorner")
+corner.CornerRadius = UDim.new(0, 12)
+corner.Parent = frame
+
+-- Borda sutil
+local stroke = Instance.new("UIStroke")
+stroke.Color = Color3.fromRGB(60, 60, 70)
+stroke.Thickness = 1.5
+stroke.Parent = frame
+
+-- Barra de título (arrastável)
+local titleBar = Instance.new("Frame")
+titleBar.Name = "TitleBar"
+titleBar.Size = UDim2.new(1, 0, 0, 38)
+titleBar.BackgroundColor3 = Color3.fromRGB(35, 35, 42)
+titleBar.BorderSizePixel = 0
+titleBar.Parent = frame
+
+local titleCorner = Instance.new("UICorner")
+titleCorner.CornerRadius = UDim.new(0, 12)
+titleCorner.Parent = titleBar
+
+-- Corrigir cantos arredondados da barra
+local fixCorner = Instance.new("Frame")
+fixCorner.Size = UDim2.new(1, 0, 0, 12)
+fixCorner.Position = UDim2.new(0, 0, 1, -12)
+fixCorner.BackgroundColor3 = Color3.fromRGB(35, 35, 42)
+fixCorner.BorderSizePixel = 0
+fixCorner.Parent = titleBar
+
+-- Ícone decorativo
+local icon = Instance.new("TextLabel")
+icon.Size = UDim2.new(0, 28, 0, 28)
+icon.Position = UDim2.new(0, 8, 0.5, -14)
+icon.BackgroundTransparency = 1
+icon.Text = "👤"
+icon.TextSize = 18
+icon.TextColor3 = Color3.fromRGB(255, 170, 190)
+icon.Parent = titleBar
+
+-- Título
+local title = Instance.new("TextLabel")
+title.Size = UDim2.new(1, -80, 1, 0)
+title.Position = UDim2.new(0, 38, 0, 0)
+title.BackgroundTransparency = 1
+title.Text = "Selecionar Jogador"
+title.TextColor3 = Color3.fromRGB(230, 230, 230)
+title.TextSize = 16
+title.Font = Enum.Font.GothamBold
+title.TextXAlignment = Enum.TextXAlignment.Left
+title.Parent = titleBar
+
+-- Botão fechar (X)
+local closeBtn = Instance.new("TextButton")
+closeBtn.Name = "CloseBtn"
+closeBtn.Size = UDim2.new(0, 28, 0, 28)
+closeBtn.Position = UDim2.new(1, -34, 0.5, -14)
+closeBtn.BackgroundColor3 = Color3.fromRGB(220, 60, 60)
+closeBtn.Text = "✕"
+closeBtn.TextColor3 = Color3.new(1, 1, 1)
+closeBtn.TextSize = 14
+closeBtn.Font = Enum.Font.GothamBold
+closeBtn.AutoButtonColor = false
+closeBtn.Parent = titleBar
+
+local closeCorner = Instance.new("UICorner")
+closeCorner.CornerRadius = UDim.new(0, 6)
+closeCorner.Parent = closeBtn
+
+-- Efeito hover no X
+closeBtn.MouseEnter:Connect(function()
+    tween(closeBtn, {BackgroundColor3 = Color3.fromRGB(255, 80, 80)}, 0.15)
+end)
+closeBtn.MouseLeave:Connect(function()
+    tween(closeBtn, {BackgroundColor3 = Color3.fromRGB(220, 60, 60)}, 0.15)
+end)
+closeBtn.MouseButton1Click:Connect(function()
+    clearParts()
+    gui:Destroy()
+end)
+
+-- ============================================
+-- BARRA DE PESQUISA
+-- ============================================
+local searchContainer = Instance.new("Frame")
+searchContainer.Name = "SearchContainer"
+searchContainer.Size = UDim2.new(1, -16, 0, 32)
+searchContainer.Position = UDim2.new(0, 8, 0, 42)
+searchContainer.BackgroundColor3 = Color3.fromRGB(35, 35, 45)
+searchContainer.BorderSizePixel = 0
+searchContainer.Parent = frame
+
+local searchCorner = Instance.new("UICorner")
+searchCorner.CornerRadius = UDim.new(0, 8)
+searchCorner.Parent = searchContainer
+
+-- Ícone de pesquisa
+local searchIcon = Instance.new("TextLabel")
+searchIcon.Size = UDim2.new(0, 24, 0, 24)
+searchIcon.Position = UDim2.new(0, 6, 0.5, -12)
+searchIcon.BackgroundTransparency = 1
+searchIcon.Text = "🔍"
+searchIcon.TextSize = 14
+searchIcon.TextColor3 = Color3.fromRGB(120, 120, 130)
+searchIcon.Parent = searchContainer
+
+-- TextBox de pesquisa
+local searchBox = Instance.new("TextBox")
+searchBox.Name = "SearchBox"
+searchBox.Size = UDim2.new(1, -40, 1, 0)
+searchBox.Position = UDim2.new(0, 30, 0, 0)
+searchBox.BackgroundTransparency = 1
+searchBox.Text = ""
+searchBox.PlaceholderText = "Pesquisar jogador..."
+searchBox.TextColor3 = Color3.fromRGB(230, 230, 230)
+searchBox.PlaceholderColor3 = Color3.fromRGB(100, 100, 110)
+searchBox.TextSize = 13
+searchBox.Font = Enum.Font.Gotham
+searchBox.TextXAlignment = Enum.TextXAlignment.Left
+searchBox.ClearTextOnFocus = false
+searchBox.Parent = searchContainer
+
+-- Botão limpar pesquisa
+local clearBtn = Instance.new("TextButton")
+clearBtn.Name = "ClearBtn"
+clearBtn.Size = UDim2.new(0, 20, 0, 20)
+clearBtn.Position = UDim2.new(1, -26, 0.5, -10)
+clearBtn.BackgroundTransparency = 1
+clearBtn.Text = "✕"
+clearBtn.TextColor3 = Color3.fromRGB(120, 120, 130)
+clearBtn.TextSize = 12
+clearBtn.Font = Enum.Font.GothamBold
+clearBtn.Visible = false
+clearBtn.Parent = searchContainer
+
+-- ============================================
+-- ÁREA DE SCROLL (LISTA DE PLAYERS)
+-- ============================================
+local scrolling = Instance.new("ScrollingFrame")
+scrolling.Name = "PlayerList"
+scrolling.Size = UDim2.new(1, -16, 1, -86)
+scrolling.Position = UDim2.new(0, 8, 0, 78)
+scrolling.BackgroundTransparency = 1
+scrolling.BorderSizePixel = 0
+scrolling.ScrollBarThickness = 4
+scrolling.ScrollBarImageColor3 = Color3.fromRGB(80, 80, 90)
+scrolling.Parent = frame
+
+local layout = Instance.new("UIListLayout")
+layout.Padding = UDim.new(0, 6)
+layout.Parent = scrolling
+
+-- Padding interno
+local listPadding = Instance.new("UIPadding")
+listPadding.PaddingTop = UDim.new(0, 4)
+listPadding.PaddingBottom = UDim.new(0, 4)
+listPadding.PaddingLeft = UDim.new(0, 4)
+listPadding.PaddingRight = UDim.new(0, 4)
+listPadding.Parent = scrolling
+
+-- ============================================
+-- SISTEMA DE ARRASTAR
+-- ============================================
+local dragging = false
+local dragStart = nil
+local startPos = nil
+
+titleBar.InputBegan:Connect(function(input)
+    if input.UserInputType == Enum.UserInputType.MouseButton1 or input.UserInputType == Enum.UserInputType.Touch then
+        dragging = true
+        dragStart = input.Position
+        startPos = frame.Position
+        tween(frame, {BackgroundColor3 = Color3.fromRGB(30, 30, 36)}, 0.1)
+    end
+end)
+
+UIS.InputChanged:Connect(function(input)
+    if dragging and (input.UserInputType == Enum.UserInputType.MouseMovement or input.UserInputType == Enum.UserInputType.Touch) then
+        local delta = input.Position - dragStart
+        frame.Position = UDim2.new(
+            startPos.X.Scale,
+            startPos.X.Offset + delta.X,
+            startPos.Y.Scale,
+            startPos.Y.Offset + delta.Y
+        )
+    end
+end)
+
+UIS.InputEnded:Connect(function(input)
+    if input.UserInputType == Enum.UserInputType.MouseButton1 or input.UserInputType == Enum.UserInputType.Touch then
+        dragging = false
+        tween(frame, {BackgroundColor3 = Color3.fromRGB(25, 25, 30)}, 0.1)
+    end
+end)
+
+-- ============================================
+-- SISTEMA DE PESQUISA
+-- ============================================
+local function filterPlayers()
+    local query = searchBox.Text:lower()
+    clearBtn.Visible = query ~= ""
+
+    local visibleCount = 0
+    for _, child in ipairs(scrolling:GetChildren()) do
+        if child:IsA("TextButton") then
+            local name = child.Name:lower()
+            local displayName = ""
+            if child:FindFirstChild("DisplayLabel") then
+                displayName = child.DisplayLabel.Text:lower()
+            end
+
+            local matches = name:find(query, 1, true) or displayName:find(query, 1, true)
+            child.Visible = matches
+            if matches then visibleCount += 1 end
+        end
+    end
+
+    task.wait()
+    scrolling.CanvasSize = UDim2.new(0, 0, 0, layout.AbsoluteContentSize.Y + 10)
+end
+
+searchBox:GetPropertyChangedSignal("Text"):Connect(filterPlayers)
+
+clearBtn.MouseButton1Click:Connect(function()
+    searchBox.Text = ""
+end)
+
+-- ============================================
+-- LISTA DE JOGADORES
+-- ============================================
+local selectedButton = nil
+
+local function refreshPlayers()
+    for _, child in ipairs(scrolling:GetChildren()) do
+        if child:IsA("TextButton") then
+            child:Destroy()
+        end
+    end
+    selectedButton = nil
+
+    for _, plr in ipairs(Players:GetPlayers()) do
+        local btn = Instance.new("TextButton")
+        btn.Name = plr.Name
+        btn.Size = UDim2.new(1, -8, 0, 36)
+        btn.BackgroundColor3 = Color3.fromRGB(45, 45, 55)
+        btn.Text = ""
+        btn.AutoButtonColor = false
+        btn.Parent = scrolling
+
+        local btnCorner = Instance.new("UICorner")
+        btnCorner.CornerRadius = UDim.new(0, 8)
+        btnCorner.Parent = btn
+
+        -- Indicador de seleção (borda lateral)
+        local indicator = Instance.new("Frame")
+        indicator.Name = "Indicator"
+        indicator.Size = UDim2.new(0, 3, 0.7, 0)
+        indicator.Position = UDim2.new(0, 0, 0.15, 0)
+        indicator.BackgroundColor3 = Color3.fromRGB(255, 170, 190)
+        indicator.BorderSizePixel = 0
+        indicator.Visible = false
+        indicator.Parent = btn
+
+        local indCorner = Instance.new("UICorner")
+        indCorner.CornerRadius = UDim.new(0, 2)
+        indCorner.Parent = indicator
+
+        -- Nome do player
+        local nameLabel = Instance.new("TextLabel")
+        nameLabel.Name = "NameLabel"
+        nameLabel.Size = UDim2.new(1, -20, 0.55, 0)
+        nameLabel.Position = UDim2.new(0, 12, 0, 4)
+        nameLabel.BackgroundTransparency = 1
+        nameLabel.Text = plr.Name
+        nameLabel.TextColor3 = Color3.fromRGB(210, 210, 210)
+        nameLabel.TextSize = 14
+        nameLabel.Font = Enum.Font.GothamBold
+        nameLabel.TextXAlignment = Enum.TextXAlignment.Left
+        nameLabel.Parent = btn
+
+        -- Apelido (DisplayName)
+        local displayLabel = Instance.new("TextLabel")
+        displayLabel.Name = "DisplayLabel"
+        displayLabel.Size = UDim2.new(1, -20, 0.4, 0)
+        displayLabel.Position = UDim2.new(0, 12, 0.55, 0)
+        displayLabel.BackgroundTransparency = 1
+        displayLabel.Text = plr.DisplayName ~= plr.Name and plr.DisplayName or ""
+        displayLabel.TextColor3 = Color3.fromRGB(120, 120, 130)
+        displayLabel.TextSize = 11
+        displayLabel.Font = Enum.Font.Gotham
+        displayLabel.TextXAlignment = Enum.TextXAlignment.Left
+        displayLabel.Parent = btn
+
+        -- Hover effect
+        btn.MouseEnter:Connect(function()
+            if selectedButton ~= btn then
+                tween(btn, {BackgroundColor3 = Color3.fromRGB(55, 55, 68)}, 0.15)
+            end
+        end)
+        btn.MouseLeave:Connect(function()
+            if selectedButton ~= btn then
+                tween(btn, {BackgroundColor3 = Color3.fromRGB(45, 45, 55)}, 0.15)
+            end
+        end)
+
+        -- Click
+        btn.MouseButton1Click:Connect(function()
+            if selectedButton and selectedButton ~= btn then
+                tween(selectedButton, {BackgroundColor3 = Color3.fromRGB(45, 45, 55)}, 0.2)
+                selectedButton.Indicator.Visible = false
+            end
+
+            selectedButton = btn
+            tween(btn, {BackgroundColor3 = Color3.fromRGB(60, 50, 65)}, 0.2)
+            indicator.Visible = true
+
+            addPartsToPlayer(plr)
+        end)
+    end
+
+    -- Aplicar filtro atual se houver texto
+    if searchBox.Text ~= "" then
+        filterPlayers()
+    end
+
+    task.wait()
+    scrolling.CanvasSize = UDim2.new(0, 0, 0, layout.AbsoluteContentSize.Y + 10)
+end
+
+refreshPlayers()
+
+Players.PlayerAdded:Connect(refreshPlayers)
+Players.PlayerRemoving:Connect(refreshPlayers)
+
+-- ============================================
+-- ATALHOS
+-- ============================================
+UIS.InputBegan:Connect(function(input, gp)
+    if gp then return end
+
+    if input.KeyCode == Enum.KeyCode.Delete then
+        clearParts()
+        if gui then
+            gui:Destroy()
+        end
+    end
+
+    if input.KeyCode == Enum.KeyCode.Insert then
+        gui.Enabled = not gui.Enabled
+    end
+end)
+
+-- Animação de entrada
+frame.Size = UDim2.new(0, 0, 0, 0)
+frame.Position = UDim2.new(0.5, 0, 0.5, 0)
+tween(frame, {Size = UDim2.new(0, 260, 0, 380), Position = UDim2.new(0.5, -130, 0.5, -190)}, 0.3)
